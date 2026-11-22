@@ -1,0 +1,28 @@
+#!/bin/sh
+# DevNexus Pre-commit Hook: Prevent accidental commit of secrets
+# 
+
+echo "🔍 Checking for sensitive files and exposed credentials..."
+
+# 1. Prevent staging .env files (except .env.example)
+STAGED_ENV=$(git diff --cached --name-only | grep -E "(^|/)\.env($|\..+)" | grep -v "\.env\.example")
+if [ -n "$STAGED_ENV" ]; then
+  echo "❌ ERROR: Attempting to commit environment files containing secrets:"
+  echo "$STAGED_ENV"
+  echo "Unstage them using 'git reset HEAD <file>' and ensure they are listed in .gitignore."
+  exit 1
+fi
+
+# 2. Check staged ADDITIONS for known secret patterns (only lines starting with '+')
+SUSPICIOUS_PATTERNS="(AIzaSy[0-9A-Za-z_-]{33}|ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{82}|-----BEGIN (RSA|EC|OPENSSH|PGP|PRIVATE) KEY-----|devnexus_sk_live_[0-9a-f]{48})"
+
+LEAKED=$(git diff --cached -U0 | grep -E '^\+[^+]' | grep -E "$SUSPICIOUS_PATTERNS")
+if [ -n "$LEAKED" ]; then
+  echo "❌ ERROR: High-confidence secret pattern detected in staged additions:"
+  echo "$LEAKED"
+  echo "Please remove the credential or replace it with an environment variable placeholder."
+  exit 1
+fi
+
+echo "✅ Secret check passed."
+exit 0

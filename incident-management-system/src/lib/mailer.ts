@@ -14,6 +14,8 @@ import { redis } from "@/lib/redis";
 const smtpHost = process.env.SMTP_HOST;
 const gmailUser = process.env.GMAIL_USER;
 const gmailAppPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "");
+const rejectUnauthorized = process.env.SMTP_REJECT_UNAUTHORIZED !== "false";
+
 const transporter = nodemailer.createTransport(smtpHost
   ? {
       host: smtpHost,
@@ -22,6 +24,9 @@ const transporter = nodemailer.createTransport(smtpHost
       ...(process.env.SMTP_USER && process.env.SMTP_PASSWORD
         ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } }
         : {}),
+      tls: {
+        rejectUnauthorized,
+      },
       pool: true,
       maxConnections: 3,
       maxMessages: 50,
@@ -29,6 +34,9 @@ const transporter = nodemailer.createTransport(smtpHost
   : {
       service: "gmail",
       auth: { user: gmailUser, pass: gmailAppPassword },
+      tls: {
+        rejectUnauthorized,
+      },
       pool: true,
       maxConnections: 3,
       maxMessages: 50,

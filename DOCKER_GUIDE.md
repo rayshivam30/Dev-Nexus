@@ -67,14 +67,14 @@ POSTGRES_PASSWORD="devnexus_local_password_123"
 
 # ── 2. Authentication ────────────────────────────────────────────────────────
 # Secret key for JWT signing (minimum 32 characters)
-JWT_SECRET="REDACTED_JWT_SECRET"
+JWT_SECRET="generate_a_random_secret_at_least_32_characters"
 
 # ── 3. Security & Telemetry ──────────────────────────────────────────────────
 # Webhook secret configured for GitHub App integrations
-GITHUB_WEBHOOK_SECRET="REDACTED_WEBHOOK_SECRET"
+GITHUB_WEBHOOK_SECRET="configure_the_same_secret_in_your_github_app"
 
 # Passcode to protect the /api/metrics Prometheus endpoint
-METRICS_BEARER_TOKEN="REDACTED_METRICS_TOKEN"
+METRICS_BEARER_TOKEN="generate_a_long_random_token"
 
 # ── 4. Local Redis (Docker Container) ─────────────────────────────────────────
 # Automatically connects to the local Redis container via serverless-redis-http proxy
@@ -95,14 +95,14 @@ SMTP_VERIFY_ON_STARTUP="false"
 
 # ── 6. AI Services (Optional) ────────────────────────────────────────────────
 # Google Gemini API key for incident root-cause analysis & resolution tips
-GEMINI_API_KEY="REDACTED_GEMINI_KEY"
+GEMINI_API_KEY=""
 
 # ── 7. URLs & GitHub App ─────────────────────────────────────────────────────
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
-NEXT_PUBLIC_GITHUB_APP_SLUG="devnexus-monitor"
-GITHUB_APP_ID="3509139"
-GITHUB_CLIENT_ID="Iv23liKZaWV8VoWhmPHh"
-GITHUB_CLIENT_SECRET="REDACTED_GITHUB_CLIENT_SECRET"
+NEXT_PUBLIC_GITHUB_APP_SLUG=""
+GITHUB_APP_ID=""
+GITHUB_CLIENT_ID=""
+GITHUB_CLIENT_SECRET=""
 ```
 
 ---
@@ -135,7 +135,7 @@ Docker will:
 - **Database Connection (Local Host)**: `postgresql://devnexus:devnexus_local_password_123@localhost:5432/devnexus`
 - **Redis Connection (Local Host)**: `redis://localhost:6379`
 - **Metrics Endpoint**: [http://localhost:3000/api/metrics](http://localhost:3000/api/metrics)  
-  *(Send header `Authorization: Bearer REDACTED_METRICS_TOKEN`)*
+  *(Send header `Authorization: Bearer <METRICS_BEARER_TOKEN>`)*
 
 ---
 

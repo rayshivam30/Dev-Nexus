@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { getPrometheusMetrics, register, aiQueueDepth, emailQueueDepth } from "@/lib/metrics";
 import { getEmailQueueStats } from "@/lib/mailer";
+import crypto from "crypto";
 
 /**
  * GET /api/metrics
@@ -17,7 +18,15 @@ export async function GET(req: NextRequest) {
   }
   if (requiredToken) {
     const authHeader = req.headers.get("authorization");
-    if (authHeader !== `Bearer ${requiredToken}`) {
+    const expectedHeader = `Bearer ${requiredToken}`;
+    const authHeaderBuffer = Buffer.from(authHeader || "");
+    const expectedHeaderBuffer = Buffer.from(expectedHeader);
+
+    if (
+      !authHeader ||
+      authHeaderBuffer.length !== expectedHeaderBuffer.length ||
+      !crypto.timingSafeEqual(authHeaderBuffer, expectedHeaderBuffer)
+    ) {
       return new Response("Unauthorized", { status: 401 });
     }
   }

@@ -10,8 +10,8 @@
 # ── Stage 1: Base ────────────────────────────────────────────────────────────
 FROM node:20-alpine AS base
 
-# Install system deps needed by Prisma and sharp
-RUN apk add --no-cache libc6-compat openssl
+# Install system deps needed by Prisma, sharp, and secure TLS connections
+RUN apk add --no-cache libc6-compat openssl ca-certificates
 
 # Copy bun from the official bun alpine image (fixes npm hanging on Windows)
 COPY --from=oven/bun:1-alpine /usr/local/bin/bun /usr/local/bin/bun
@@ -57,7 +57,7 @@ FROM node:20-alpine AS runner
 COPY --from=oven/bun:1-alpine /usr/local/bin/bun /usr/local/bin/bun
 
 # Install system deps needed at runtime
-RUN apk add --no-cache libc6-compat openssl curl
+RUN apk add --no-cache libc6-compat openssl curl ca-certificates
 
 WORKDIR /app
 
