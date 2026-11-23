@@ -2,16 +2,29 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/api-utils";
 import { verifyToken } from "@/lib/jwt";
-import { getBaseUrl } from "@/lib/utils";
 import { logger } from "@/lib/logger";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const installationId = searchParams.get("installation_id");
   const state = searchParams.get("state");
-  const baseUrl = getBaseUrl();
+  // GitHub returns to the public callback host configured on the GitHub App.
+  // Reverse proxies can make req.nextUrl appear to use their internal HTTP
+  // connection, so prefer a valid public HTTPS app URL, then trusted proxy
+  // forwarding headers, and finally the request URL.
+  const configuredBaseUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const requestHost = forwardedHost || req.headers.get("host");
+  const forwardedBaseUrl = forwardedProto === "https" && requestHost
+    ? `https://${requestHost}`
+    : undefined;
+  const baseUrl = configuredBaseUrl?.startsWith("https://")
+    ? configuredBaseUrl
+    : forwardedBaseUrl || req.nextUrl.origin;
 
-  // Validate baseUrl is a proper URL (prevents misconfigured NEXT_PUBLIC_APP_URL)
+  // Validate the externally visible callback URL before redirecting or posting
+  // a message back to the opener.
   try {
     const parsed = new URL(baseUrl);
     if (process.env.NODE_ENV === "production" && parsed.protocol !== "https:") {
