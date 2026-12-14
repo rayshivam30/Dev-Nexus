@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { useToast } from "@/components/ui/ToastProvider";
+import { usePendingIssueAnalysis } from "@/hooks/use-pending-issue-analysis";
 
 interface DetailedIssue {
   id: string;
@@ -65,6 +66,7 @@ export default function AdminIssueDetailClient({
   const router = useRouter();
   const { showToast } = useToast();
   const [issue, setIssue] = useState<DetailedIssue | null>(null);
+  usePendingIssueAnalysis(issue, setIssue);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   

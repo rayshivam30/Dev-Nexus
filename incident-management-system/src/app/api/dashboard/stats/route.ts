@@ -83,6 +83,7 @@ export const GET = withAuth(async (req, { decoded }) => {
   const recentIssues = recentIssuesRaw.map((issue) => ({
     id: issue.id,
     title: issue.title,
+    rootCause: issue.rootCause,
     descriptionPreview: issue.description.substring(0, 100) + (issue.description.length > 100 ? '...' : ''),
     description: issue.description,
     status: issue.status,

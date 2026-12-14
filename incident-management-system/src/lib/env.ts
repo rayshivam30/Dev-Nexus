@@ -5,6 +5,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url().refine((value) => value.startsWith("postgres://") || value.startsWith("postgresql://"), "must be a PostgreSQL URL"),
   JWT_SECRET: z.string().min(32).optional(),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
   DEVNEXUS_E2E_FAKE_AI: z.enum(["true", "false"]).optional(),
   UPSTASH_REDIS_REST_URL: z.string().url().optional().or(z.literal("")),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),

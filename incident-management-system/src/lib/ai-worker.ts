@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { analyzeIncident } from "@/lib/ai-service";
+import { AIAnalysisError, analyzeIncident } from "@/lib/ai-service";
 import { calculateSLADeadlines } from "@/services/issue-service";
 import { EVENTS, emitEvent } from "@/lib/events";
 import { IssueSource, IssueSeverity, Prisma } from "@devnexus/prisma-client";
@@ -48,7 +48,7 @@ async function acquireGlobalAiSlot() {
   }
 }
 
-async function processOneJob() {
+export async function processOneJob() {
   if (processing) return;
   processing = true;
   let claimedIssueId: string | null = null;
@@ -146,7 +146,6 @@ async function processOneJob() {
         };
 
     const analysis = await analyzeIncident(aiInput, source, issue.project.techStack || []);
-    if (analysis._failed) throw new Error("AI provider returned a fallback analysis");
 
     const severityOverride = logs.severityOverride as IssueSeverity | undefined;
     const finalSeverity = severityOverride || analysis.severity;
@@ -159,6 +158,8 @@ async function processOneJob() {
       ...asRecord(latestIssue?.logs),
       aiJobStatus: "COMPLETE",
       aiAnalysisFailed: false,
+      aiLastError: null,
+      aiNextAttemptAt: null,
       aiFullAnalysis: analysis as unknown as Prisma.InputJsonValue,
     };
     const updated = await prisma.issue.update({
@@ -187,7 +188,8 @@ async function processOneJob() {
       status: updated.status,
     });
   } catch (error) {
-    logger.error({ err: error }, "Durable AI job failed");
+    const lastError = error instanceof AIAnalysisError ? error.message : "AI analysis attempt failed";
+    logger.error({ err: error, jobId: claimedJobId, issueId: claimedIssueId }, "Durable AI job failed");
     // The next poll recovers PROCESSING rows after the claim lease expires.
     // Provider and transient failures are returned to PENDING with backoff.
     try {
@@ -202,11 +204,11 @@ async function processOneJob() {
           await prisma.issue.update({
             where: { id: issue.id },
             data: {
-              description: "AI analysis failed after repeated attempts. Please review the raw incident data.",
-              logs: asJson({ ...logs, aiJobStatus: "FAILED", aiAnalysisFailed: true }),
+              description: `AI analysis failed after repeated attempts. ${lastError}`,
+              logs: asJson({ ...logs, aiJobStatus: "FAILED", aiAnalysisFailed: true, aiLastError: lastError }),
             },
           });
-          if (claimedJobId) await prisma.job.update({ where: { id: claimedJobId }, data: { status: "FAILED", lockedAt: null, lockedBy: null, lastError: "AI analysis failed after repeated attempts" } });
+          if (claimedJobId) await prisma.job.update({ where: { id: claimedJobId }, data: { status: "FAILED", lockedAt: null, lockedBy: null, lastError } });
         } else {
           const backoffMs = Math.min(60_000 * 2 ** (attempts - 1), 15 * 60_000);
           await prisma.issue.update({
@@ -216,13 +218,13 @@ async function processOneJob() {
                 ...logs,
                 aiJobStatus: "PENDING",
                 aiNextAttemptAt: new Date(Date.now() + backoffMs).toISOString(),
-                aiLastError: "AI analysis attempt failed",
+                aiLastError: lastError,
               }),
             },
           });
           if (claimedJobId) await prisma.job.update({
             where: { id: claimedJobId },
-            data: { status: "PENDING", runAfter: new Date(Date.now() + backoffMs), lockedAt: null, lockedBy: null, lastError: "AI analysis attempt failed" },
+            data: { status: "PENDING", runAfter: new Date(Date.now() + backoffMs), lockedAt: null, lockedBy: null, lastError },
           });
         }
       }

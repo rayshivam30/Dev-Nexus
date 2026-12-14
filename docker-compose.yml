@@ -160,6 +160,7 @@ services:
       DATABASE_URL: postgresql://devnexus:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/devnexus?connect_timeout=30&connection_limit=10&pool_timeout=30
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
       GMAIL_USER: ${GMAIL_USER:-}
       GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
       SMTP_HOST: ${SMTP_HOST:-}

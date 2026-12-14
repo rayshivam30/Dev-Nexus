@@ -31,6 +31,15 @@ bun run worker
 
 The worker claims AI analysis, SLA sweep, and email jobs from PostgreSQL. Docker Compose starts the worker as its own service. Project admins and managers can list, create, and remove routing rules through `/api/projects/{projectId}/routing-rules`; the project settings page provides the same controls. Rules match severity, a `key=value` tag, a path prefix, or message text, and apply to newly created issue groups.
 
+### Automatic incident analysis
+
+Each new SDK issue group or GitHub incident queues one analysis. Set `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey). The worker uses `gemini-3.1-flash-lite` by default. To change models, set `GEMINI_MODEL` to a model that supports structured JSON output with `generateContent`.
+
+- For local development, use `incident-management-system/.env` and run `bun run worker` in a second terminal from that directory alongside `bun run dev`.
+- For Docker Compose, use the repository root `.env`. Run `docker compose up -d --build app worker` from the root after updating the code or configuration.
+
+If analysis stays pending, check that the worker is running against the same database as the app. Check the worker terminal or `docker compose logs worker` for key, model, or quota errors. Restart the worker after changing its environment. Pending jobs retry automatically. Jobs that exhausted all five attempts stay failed.
+
 ## 🏗️ Architecture
 
 - **Frontend/Backend:** Next.js 16 (App Router) & React 19
@@ -87,6 +96,7 @@ UPSTASH_REDIS_REST_TOKEN="your_upstash_token"
 
 # AI Integration
 GEMINI_API_KEY="your_gemini_api_key"
+GEMINI_MODEL="gemini-3.1-flash-lite"
 
 # Email Configuration (Gmail SMTP)
 # Use a Google App Password, not the account password.

@@ -73,7 +73,7 @@ export default async function ManagerDashboardPage() {
       id: issue.id,
       title: issue.title,
       description: issue.description,
-      rootCause: issue.description.substring(0, 100) + "...",
+      rootCause: issue.rootCause,
       severity: issue.severity,
       timeAgo,
       status: issue.status,

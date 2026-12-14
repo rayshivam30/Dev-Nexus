@@ -201,7 +201,7 @@ export function RecentIssues({ issues, onAssignClick, onStatusChange, onRowClick
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-white truncate group-hover:text-emerald-400 transition-colors">{issue.title}</p>
                   <p className="text-xs text-zinc-600 truncate mt-0.5 max-w-md">
-                    {issue.rootCause || "Awaiting analysis..."}
+                    {issue.rootCause || (issue.logs?.aiJobStatus === "FAILED" ? "AI analysis failed" : issue.description)}
                   </p>
                   
                   <div className="flex items-center gap-2 mt-2.5 flex-wrap">

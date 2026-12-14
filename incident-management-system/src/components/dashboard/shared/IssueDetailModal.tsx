@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { isAllowedUrl } from "@/lib/sanitize";
 import { Issue } from "./RecentIssues";
 import { useToast } from "@/components/ui/ToastProvider";
+import { usePendingIssueAnalysis } from "@/hooks/use-pending-issue-analysis";
 import { motion, AnimatePresence } from "framer-motion";
 
 export interface TeamData { id: string; name: string; projectId: string; }
@@ -49,6 +50,7 @@ export function IssueDetailModal({
 }: IssueDetailModalProps) {
   const { showToast } = useToast();
   const [issue, setIssue] = useState<DetailedIssue | null>(null);
+  usePendingIssueAnalysis(issue, setIssue);
   const [loading, setLoading] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [commenting, setCommenting] = useState(false);

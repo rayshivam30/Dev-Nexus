@@ -72,7 +72,7 @@ export default async function AdminDashboardPage() {
     return {
       id: issue.id,
       title: issue.title,
-      rootCause: issue.description.substring(0, 100) + '...',
+      rootCause: issue.rootCause,
       description: issue.description,
       status: issue.status,
       severity: issue.severity,

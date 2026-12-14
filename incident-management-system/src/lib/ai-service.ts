@@ -1,29 +1,47 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import {
+  GoogleGenerativeAI,
+  GoogleGenerativeAIFetchError,
+  SchemaType,
+  type ResponseSchema,
+} from "@google/generative-ai";
 import { IssueSeverity, IssueSource, EnvironmentType, IssuePriority } from "@devnexus/prisma-client";
+import type { z } from "zod";
 import { aiAnalysisSchema } from "@/lib/validations";
 import { sanitizeJsonValue } from "@/lib/sanitize";
-import { logger } from "@/lib/logger";
 
+export type AIAnalysisResult = z.infer<typeof aiAnalysisSchema>;
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-const model = genAI.getGenerativeModel({
-  model: "gemini-1.5-flash-latest",
-  generationConfig: {
-    responseMimeType: "application/json",
+const responseSchema: ResponseSchema = {
+  type: SchemaType.OBJECT,
+  required: Object.keys(aiAnalysisSchema.shape),
+  properties: {
+    title: { type: SchemaType.STRING },
+    description: { type: SchemaType.STRING },
+    severity: { type: SchemaType.STRING, format: "enum", enum: Object.values(IssueSeverity) },
+    priority: { type: SchemaType.STRING, format: "enum", enum: Object.values(IssuePriority) },
+    environment: { type: SchemaType.STRING, format: "enum", enum: Object.values(EnvironmentType) },
+    rootCause: { type: SchemaType.STRING },
+    suggestedFixes: { type: SchemaType.STRING },
+  },
+};
+
+// Only these messages may be saved on issues. SDK errors can include raw provider data.
+export class AIAnalysisError extends Error {}
+
+function providerError(error: unknown): AIAnalysisError {
+  if (error instanceof GoogleGenerativeAIFetchError) {
+    const { status, errorDetails } = error;
+    if (status === 401 || status === 403 || errorDetails?.some(detail => detail.reason === "API_KEY_INVALID")) {
+      return new AIAnalysisError("Gemini denied access. Check or replace GEMINI_API_KEY and restart the worker.");
+    }
+    if (status === 404) {
+      return new AIAnalysisError("Gemini model unavailable. Check GEMINI_MODEL and restart the worker.");
+    }
+    if (status === 429) return new AIAnalysisError("Gemini rate limit or quota exceeded.");
+    return new AIAnalysisError(`Gemini request failed (HTTP ${status}).`);
   }
-});
-
-export interface AIAnalysisResult {
-  title: string;
-  description: string;
-  severity: IssueSeverity;
-  priority: IssuePriority;
-  environment: EnvironmentType;
-  rootCause: string;
-  suggestedFixes: string;
-  _failed?: boolean;
+  return new AIAnalysisError("Gemini request failed or timed out.");
 }
-
 
 export async function analyzeIncident(
   rawData: Record<string, unknown>,
@@ -41,6 +59,14 @@ export async function analyzeIncident(
       suggestedFixes: "No production change required.",
     };
   }
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new AIAnalysisError("Set GEMINI_API_KEY and restart the worker.");
+  const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
+    model: process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",
+    generationConfig: { responseMimeType: "application/json", responseSchema },
+  });
+
   const history = rawData.history as { last24hCount: number; isFirstOccurrence: boolean } | undefined;
   const breadcrumbs = rawData.breadcrumbs as unknown[] | undefined;
 
@@ -75,57 +101,22 @@ export async function analyzeIncident(
     Your task is to:
     1. Provide a concise, professional title for the issue. If it's recurring, mention it might be a regression or a spike.
     2. Provide a detailed description of what happened, incorporating breadcrumb context if available.
-    3. Categorize the severity as one of: ${Object.values(IssueSeverity).join(", ")}.
-    4. Suggest a priority level (one of: LOW, MEDIUM, HIGH, URGENT). If occurrences are high, escalate priority.
-    5. Identify the Environment (one of: ${Object.values(EnvironmentType).join(", ")}).
+    3. Categorize the severity.
+    4. Suggest a priority level. If occurrences are high, escalate priority.
+    5. Identify the environment.
     6. Identify the likely root cause using both the stack trace and breadcrumbs.
     7. Suggest potential fixes or investigation steps.
-
-    Return the result in JSON format with these exact keys:
-    {
-      "title": "string",
-      "description": "string",
-      "severity": "CRITICAL" | "HIGH" | "MEDIUM" | "LOW",
-      "priority": "LOW" | "MEDIUM" | "HIGH" | "URGENT",
-      "environment": "PRODUCTION" | "STAGING" | "DEVELOPMENT",
-      "rootCause": "string",
-      "suggestedFixes": "string"
-    }
 
     Respond ONLY with a JSON object that matches the schema.
   `;
 
   // Single attempt here — the durable worker persists retries and backoff state.
+  const { response } = await model.generateContent(prompt, { timeout: 60_000 })
+    .catch((error: unknown) => { throw providerError(error); });
   try {
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const text = response.text();
-    const parsed = JSON.parse(text);
-
-    const validated = aiAnalysisSchema.safeParse(parsed);
-    if (!validated.success) {
-      throw new Error("AI schema validation failed: " + JSON.stringify(validated.error.flatten().fieldErrors));
-    }
-
-    // Sanitize AI-generated text to prevent content injection
-    return sanitizeJsonValue(validated.data) as AIAnalysisResult;
-  } catch (error) {
-    logger.error({
-      errorCode: 'AI_ANALYSIS_FAILED',
-      errorType: error instanceof Error ? error.constructor.name : typeof error,
-      errorMessage: error instanceof Error ? error.message : "Non-error object thrown"
-    }, "AI Analysis failed");
-
-    // Fallback response
-    return {
-      title: `Incident from ${source}`,
-      description: "AI analysis failed. Please review raw incident logs.",
-      severity: IssueSeverity.MEDIUM,
-      priority: "MEDIUM",
-      environment: EnvironmentType.PRODUCTION,
-      rootCause: "Unknown - AI Analysis Failed",
-      suggestedFixes: "Review manual logs and stack trace.",
-      _failed: true,
-    };
+    const analysis = aiAnalysisSchema.parse(JSON.parse(response.text()));
+    return sanitizeJsonValue(analysis);
+  } catch {
+    throw new AIAnalysisError("Gemini returned an invalid or incomplete analysis.");
   }
 }

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Issue } from "@/components/dashboard/shared/RecentIssues";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/ToastProvider";
+import { usePendingIssueAnalysis } from "@/hooks/use-pending-issue-analysis";
 
 export interface DetailedIssue extends Issue {
   activities?: Array<{
@@ -35,6 +36,7 @@ export function DeveloperIssueDetailClient({ issueId, initialIssue }: DeveloperI
   const router = useRouter();
   const { showToast } = useToast();
   const [issue, setIssue] = useState<DetailedIssue>(initialIssue);
+  usePendingIssueAnalysis(issue, setIssue);
   const [commentText, setCommentText] = useState("");
   const [commenting, setCommenting] = useState(false);
   const [isResolving, setIsResolving] = useState(false);

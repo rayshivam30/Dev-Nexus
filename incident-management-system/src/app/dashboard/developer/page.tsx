@@ -49,7 +49,7 @@ export default async function DeveloperDashboardPage() {
     return {
       id: issue.id,
       title: issue.title,
-      rootCause: issue.description.substring(0, 100) + "...",
+      rootCause: issue.rootCause,
       description: issue.description,
       severity: issue.severity,
       timeAgo: formatTimeAgo(new Date(issue.createdAt)),

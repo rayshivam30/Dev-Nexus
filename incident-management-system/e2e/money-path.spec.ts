@@ -39,6 +39,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await prisma.$disconnect(); });
 
 test('login → project → ingest → grouped issue → assign → resolve', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto('/auth/login');
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
@@ -100,6 +101,34 @@ test('login → project → ingest → grouped issue → assign → resolve', as
   );
   expect(slaIssue?.responseBreached).toBe(true);
   expect(slaIssue?.resolutionBreached).toBe(true);
+  expect(slaIssue?.rootCause).toBeTruthy();
+  expect(slaIssue?.suggestedFixes).toBeTruthy();
+
+  // Simulate opening the issue before the fast test worker finishes, then
+  // let the open page pick up the real completed analysis without a reload.
+  const detailApi = `/api/issues/${firstResult.issueId}`;
+  const detail = await page.request.get(detailApi);
+  expect(detail.ok()).toBeTruthy();
+  const { issue } = await detail.json();
+  expect(issue.logs.aiJobStatus).toBe('COMPLETE');
+  await page.route(detailApi, (route) => route.fulfill({
+    json: { issue: { ...issue, description: 'AI Analysis Pending...', logs: { aiJobStatus: 'PENDING' }, rootCause: null, suggestedFixes: null } },
+  }));
+  await page.goto(`/dashboard/admin/issues/${firstResult.issueId}`);
+  await expect(page.getByText('AI Analysis Pending...', { exact: true })).toBeVisible();
+  const refreshed = page.waitForResponse(detailApi, { timeout: 20_000 });
+  await page.unroute(detailApi);
+  expect((await refreshed).ok()).toBeTruthy();
+  await expect(page.getByText(slaIssue!.rootCause!, { exact: true })).toBeVisible();
+  await expect(page.getByText(slaIssue!.suggestedFixes!, { exact: true })).toBeVisible();
+
+  // Stats may still be cached for up to 30 seconds.
+  await expect.poll(async () => {
+    const stats = await page.request.get('/api/dashboard/stats');
+    return (await stats.json()).recentIssues;
+  }, { timeout: 35_000, intervals: [1_000, 5_000] }).toContainEqual(
+    expect.objectContaining({ id: firstResult.issueId, rootCause: slaIssue?.rootCause }),
+  );
 
   const team = await prisma.team.create({ data: { name: `E2E Team ${suffix}`, projectId: project.id } });
   const developer = await prisma.user.create({

@@ -29,7 +29,7 @@ export default async function DeveloperIssuesPage() {
     id: issue.id,
     title: issue.title,
     description: issue.description,
-    rootCause: issue.description.substring(0, 100) + "...",
+    rootCause: issue.rootCause,
     severity: issue.severity,
     timeAgo: formatTimeAgo(new Date(issue.lastSeenAt)),
     timesSeen: issue.timesSeen,

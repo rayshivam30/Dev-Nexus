@@ -118,6 +118,7 @@ describe("ingest issue grouping", () => {
     prisma.issue.create.mockClear();
     prisma.issue.update.mockClear();
     prisma.issueActivity.create.mockClear();
+    prisma.job.create.mockClear();
     prisma.$transaction.mockClear();
   });
 
@@ -140,5 +141,9 @@ describe("ingest issue grouping", () => {
     expect(state.issue?.status).toBe("OPEN");
     expect(state.issue?.resolvedAt).toBeNull();
     expect(state.activityActions.at(-1)).toBe("Occurrence received; issue reopened");
+    expect(prisma.job.create).toHaveBeenCalledTimes(1);
+    expect(prisma.job.create).toHaveBeenCalledWith({
+      data: { type: "AI_ANALYZE", payload: { issueId: "grouped-issue" } },
+    });
   });
 });
